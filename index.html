@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>KING AI GENERATOR</title>
+<style>
+:root{--ink:#171717;--muted:#737373;--line:#e8e8e8;--bg:#f7f7f8;--accent:#171717}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,Arial,sans-serif}
+header{height:76px;background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 max(5vw,20px)}
+.brand{display:flex;align-items:center;gap:12px;font-weight:850;letter-spacing:.3px}.crown{background:#171717;color:white;border-radius:12px;padding:10px;font-size:20px}
+.pill{border:1px solid #d9eadf;color:#217a43;background:#f1fbf4;border-radius:30px;padding:6px 12px;font-size:12px;font-weight:700}
+main{max-width:850px;margin:42px auto;padding:0 18px}.hero{text-align:center;margin-bottom:28px}.hero h1{font-size:clamp(30px,5vw,46px);margin:0 0 8px;letter-spacing:-1.5px}.hero p{color:var(--muted);margin:0}
+.panel{background:white;border:1px solid var(--line);border-radius:20px;padding:24px;box-shadow:0 8px 30px #11100808}
+label{display:block;font-weight:750;margin:0 0 9px}.hint{font-size:12px;color:var(--muted);font-weight:400}
+textarea{width:100%;min-height:145px;resize:vertical;border:1px solid #dedede;border-radius:13px;padding:15px;font:15px/1.55 inherit;outline:none}textarea:focus,select:focus{border-color:#777}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:22px 0}.field select{width:100%;padding:13px;border:1px solid #dedede;border-radius:12px;background:white;font-size:14px}
+button{border:0;border-radius:13px;padding:15px 20px;font-size:15px;font-weight:800;cursor:pointer}
+#generate{width:100%;background:#171717;color:white;margin-top:8px}#generate:disabled{opacity:.55;cursor:wait}
+.status{margin:16px 0 0;padding:12px 14px;background:#f7f7f7;border-radius:12px;color:#555;font-size:13px;display:none}
+.result{margin-top:22px;display:none}.result video{width:100%;max-height:480px;background:#111;border-radius:14px}.download{display:inline-block;text-decoration:none;background:#171717;color:white;border-radius:12px;padding:12px 18px;font-weight:750;margin-top:12px}
+.note{font-size:12px;color:#777;margin-top:18px}.footer{text-align:center;color:#999;font-size:12px;margin:24px}
+@media(max-width:600px){header{height:66px}.grid{grid-template-columns:1fr}.panel{padding:18px}main{margin:25px auto}}
+</style></head>
+<body>
+<header><div class="brand"><span class="crown">♛</span><span>KING AI GENERATOR</span></div><span class="pill">AI VIDEO STUDIO</span></header>
+<main>
+<section class="hero"><h1>Create AI Videos</h1><p>Turn your imagination into cinematic video clips.</p></section>
+<section class="panel">
+<label for="prompt">Enter Your Video Prompt</label>
+<textarea id="prompt" placeholder="Describe your video in detail. Example: A cinematic village street at golden hour, realistic lighting, smooth camera movement..."></textarea>
+<div class="grid">
+<div class="field"><label for="ratio">Video ratio</label><select id="ratio"><option value="9:16">9:16 — YouTube Shorts</option><option value="16:9">16:9 — YouTube Long</option></select></div>
+<div class="field"><label for="duration">Duration</label><select id="duration"><option value="8">8 seconds</option><option value="10" selected>10 seconds</option><option value="15">15 seconds</option></select></div>
+<div class="field"><label for="quality">Quality target</label><select id="quality"><option value="1080p" selected>1080p Full HD</option><option value="720p">720p HD</option></select></div>
+</div>
+<button id="generate">✦ GENERATE VIDEO</button>
+<div id="status" class="status" role="status"></div>
+<div id="result" class="result"><label>Your generated video</label><video id="video" controls playsinline></video><br><a id="download" class="download" download="king-ai-video.mp4">⬇ Download Video</a></div>
+<p class="note">Generation time and available resolution depend on the connected AI model. Keep this page open while your video is processing.</p>
+</section>
+<div class="footer">KING AI GENERATOR © 2026</div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const statusBox=$("status"), btn=$("generate");
+function status(msg){statusBox.style.display="block";statusBox.textContent=msg;}
+function outputUrl(output){
+ if(typeof output==="string") return output;
+ if(Array.isArray(output)) return outputUrl(output[0]);
+ if(output && typeof output==="object") return output.url || output.video || output[0] || "";
+ return "";
+}
+btn.addEventListener("click",async()=>{
+ const prompt=$("prompt").value.trim();
+ if(!prompt){status("Please enter a video prompt first.");return;}
+ btn.disabled=true;$("result").style.display="none";status("Submitting your video request...");
+ try{
+  const create=await fetch("/api/generate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt,aspect_ratio:$("ratio").value,duration:Number($("duration").value),resolution:$("quality").value})});
+  const data=await create.json();if(!create.ok)throw new Error(data.error||"Could not start generation.");
+  const id=data.id;if(!id)throw new Error("The AI provider did not return a job ID.");
+  let done=false;
+  for(let i=0;i<180;i++){
+   await new Promise(r=>setTimeout(r,4000));
+   const res=await fetch("/api/status?id="+encodeURIComponent(id));const job=await res.json();
+   if(!res.ok)throw new Error(job.error||"Could not check generation status.");
+   if(job.status==="succeeded"){
+    const url=outputUrl(job.output);if(!url)throw new Error("Generation finished, but no video URL was returned.");
+    $("video").src=url;$("download").href=url;$("result").style.display="block";status("Your video is ready. Preview it or download it below.");done=true;break;
+   }
+   if(["failed","canceled"].includes(job.status))throw new Error(job.error||"The AI model could not generate this video.");
+   status("Generating video… Status: "+job.status+". This may take several minutes.");
+  }
+  if(!done)status("This job is still processing. Please wait and refresh/check again later.");
+ }catch(e){status("Error: "+e.message);}
+ finally{btn.disabled=false;}
+});
+</script></body></html>
